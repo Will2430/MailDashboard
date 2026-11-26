@@ -23,7 +23,7 @@ public sealed class MailOptions
     /// Gmail mode only: a Gmail search that narrows the inbox first. It's the only filter before the model, and every
     /// email it lets through costs model time, so exclude known noise here (e.g. LinkedIn's job-alert sender).
     /// </summary>
-    public string GmailQuery { get; set; } = "(application OR applying OR applied OR interview OR assessment OR \"regret to inform\" OR recruiter) -from:jobalerts-noreply@linkedin.com";
+    public string GmailQuery { get; set; } = "(application OR applying OR applied OR interview OR assessment OR \"regret to inform\" OR recruiter) -from:jobalerts-noreply@linkedin.com -from:match.indeed.com";
     /// <summary>Graph mode only: how far back to look in the inbox.</summary>
     public int LookbackDays { get; set; } = 30;
     /// <summary>Graph mode only: stop after this many emails per sync, so a huge inbox can't stall the page.</summary>

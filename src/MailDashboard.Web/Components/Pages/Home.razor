@@ -83,8 +83,8 @@ else
                             <div>@x.Vendor</div>
                             <div class="muted" title="@d.Source.From">@d.Source.Subject</div>
                         </td>
-                        <td>@(x.DocNumber ?? "–")</td>
-                        <td>@(x.RefPoNumber ?? "–")</td>
+                        <td class="nowrap">@(x.DocNumber ?? "–")</td>
+                        <td class="nowrap">@(x.RefPoNumber ?? "–")</td>
                         <td class="num nowrap">@(x.Amount is null ? "–" : $"{x.Currency} {x.Amount:N2}")</td>
                         <td>
                             <span class="badge @d.Decision.Status.ToString().ToLowerInvariant()">@d.Decision.Status</span>

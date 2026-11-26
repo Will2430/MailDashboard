@@ -18,6 +18,10 @@
 > `IApplicationReader`) is now the only reader; it picks the posting link by number from "[link N]" tags. Kept:
 > HtmlText, ApplicationKeys (matching), tracker, storage, background sync. Open: user runs it with Ollama at home and
 > tunes the prompt against `samples/applications/`. Sections below are the original plan, kept for history.
+> **Update 2026-11-27 (home laptop, RTX 4060):** model moved to `qwen2.5:7b` on GPU, Stop sync button, warm UI restyle,
+> per-email sync log, prompt reworked (no `isApplication`; `quote` written first). All real applications are now found;
+> open problem is junk getting in (NASA newsletter, Glassdoor alerts). **Nothing is committed yet.** Details and the
+> pending proposal: "Progress 2026-11-27" at the end of this file.
 
 ## Goal
 
@@ -95,3 +99,68 @@ Add a second, swappable **profile** next to the current invoice one. It reads th
 - Discussed in chat 2026-11-26. LinkedIn has no public API for searching people, and automated scraping breaks LinkedIn's User Agreement (accounts get restricted).
 - Allowed routes: LinkedIn Sales Navigator (manual title/company filters, saved lead lists) or a people-data provider with an API and its own terms, plus a small local tool that **ranks** an exported list by how close each title is to "engineering manager / team lead / hiring manager".
 - Possible link to this tracker later: feed it the company names from tracked applications.
+
+## Progress 2026-11-27 (home laptop)
+
+### Setting up a new machine
+
+- **.NET:** SDK 10.0.4xx; every project targets `net10.0`. VS Code with the C# Dev Kit opens `MailDashboard.slnx` fine.
+  Run: `dotnet run --project src/MailDashboard.Web --launch-profile https` (Gmail mode reads its settings from user-secrets).
+- **user-secrets are per machine** (`%APPDATA%\Microsoft\UserSecrets\<id>`), so they don't travel with the repo. Re-run the
+  `dotnet user-secrets set` lines in the README (`Google:ClientId`, `Google:ClientSecret`, `Mail:Source`, `Mail:Profile`).
+  If the browser warns about https on localhost: `dotnet dev-certs https --trust`.
+- **Model:** one `docker run` is enough; Compose isn't worth it for a single service.
+  ```
+  docker run -d --gpus all --name ollama -p 11434:11434 -v ollama:/root/.ollama ollama/ollama
+  docker exec -it ollama ollama pull qwen2.5:7b
+  ```
+  Without a GPU, 7B is slow; `--Mail:Ollama:Model=qwen2.5:3b` works but lets more junk through (see below).
+
+### Done (all uncommitted)
+
+| What | Where |
+|---|---|
+| Default model 3B → **7B** (~1.7 s/email on an 8 GB laptop GPU). 3B kept flipping on borderline emails. | `OllamaReader.cs` (`OllamaSettings.Model`), README |
+| **Stop sync** button: per-person stop switch; emails the model already read are saved, the rest stay unread. | `SyncJobs.cs` (`Stop`, `StopTokenOf`, `Finished`), `Program.cs` (`POST /sync/stop`), `ApplicationsBoard.razor`, `MailProfile.cs` (last save uses `CancellationToken.None`) |
+| **Sync log:** one line per email (KEPT / REVIEW / DROPPED + stage, company, confidence, quote), plus the Gmail search count and a "sync started" header with model and settings. Console + `App_Data/sync-log.txt` (git-ignored; holds real subjects). No DB column, because `EnsureCreated` can't add columns to an existing DB. | `SyncLog.cs` (new), `OllamaReader.cs` (`log` callback), `GmailMailSource.cs` (`log` callback), `SyncService.cs`, `Program.cs` |
+| **Prompt / schema:** `isApplication` removed; `stage = "none"` alone means drop. `quote` is now the **first** field. Reason: the model writes fields top to bottom and can't go back, so a yes/no written first was decided before it had read anything and contradicted the stage written after it (Stronium, Bybit, Horizontal, Randstad were dropped with `isApplication=False stage=applied confidence=1.00`). | `OllamaReader.cs` (`Prompt`, `Schema`, `Answer`) |
+| The user then added a rule to the `quote` description: it must be about the reader's own application; "applications are now open" / "apply now" don't count. | `OllamaReader.cs` (`Prompt`) |
+| `GmailQuery` also excludes `-from:match.indeed.com` (Indeed "could be a match" suggestions). | `MailOptions.cs` |
+| UI: warm beige / clay palette with matching dark mode (follows the system setting), coloured stage pills and tile dots, shorter rows (link + Save on one line), stray "s" removed (`</body>s` typo). | `wwwroot/app.css`, `ApplicationsBoard.razor`, `Home.razor`, `App.razor` |
+| Samples `a10`/`a11`: trimmed Indeed job-match emails (must be dropped). README now says 13 emails. | `samples/applications/` |
+| Tests: stop keeps already-read emails; quote is sent before stage. 59 Core pass; the 6 Web tests passed before the last prompt change and need a re-run (the running app locked the Web build). | `ApplicationTrackerTests.cs`, `OllamaReaderTests.cs` |
+
+### Where the reader stands (latest real Gmail run: 87 emails, last 30 days)
+
+- **Found:** all 21 real application emails, including the 4 previously missed.
+- **Wrongly kept (4):** NASA newsletter ("Applications are now open…") and 3 of 12 Glassdoor job alerts. The alerts match
+  the Gmail search because the job *titles* contain "Application". Their "quotes" are job cards or just a company name,
+  not sentences; the stage follows whatever the model quoted.
+- **Wrongly dropped:** none found.
+- Lesson: with 7B, extra prompt rules have stopped helping. Each one flips some borderline emails one way and some the
+  other (the NASA sentence was literally the rule's own example and still got through).
+- 2C2P: the only 2C2P emails within 30 days are LinkedIn "Your application was viewed by 2C2P" notices. The real
+  interview invitation is older than the 30-day window (`Mail:LookbackDays`), so it was never downloaded.
+
+### Proposed next (waiting for the user's go)
+
+1. **Safety net instead of more rules:** add a `kind` field right *after* `quote` ("update on my application" /
+   "job alert or recommendation" / "newsletter or marketing" / "other"). `kind` and `stage` agree → KEPT or DROPPED;
+   they disagree → **Needs review** with both shown. Borderline flips then land in review instead of on the board or in
+   the bin. Fold the user's quote rule into the `kind` description and fix its typos ("must says", "recieved").
+2. **Filter noise before the model** (62 of 87 emails were noise) in `GmailQuery`: `-from:jobalert.indeed.com`,
+   `-from:substack.com`, `-from:hq-newsletter@nasa.gov`, `-subject:"more jobs"` (Glassdoor alerts; don't block all of
+   glassdoor.com, it may also send real "application submitted" emails).
+3. **Test on real emails, not just the trimmed samples.** Trimmed samples (~1 KB) hid the noise that confuses the model
+   (real ones are 30-75 KB). Keep full real `.eml` copies in a **git-ignored** folder (e.g. `samples/private/`) and score
+   every prompt change against them: Stronium, Bybit, Horizontal, Randstad, NASA, a Glassdoor alert, the LinkedIn
+   "application viewed" and "Your update from Maybank" (possibly a rejection the model dropped). So far only the
+   Horizontal and two Indeed `.eml` files were exported (to the laptop's Downloads folder).
+4. Optional: `Mail:LookbackDays` 60 to include older interview invitations.
+
+### How the prompt was scored
+
+A throwaway console app (not in the repo) referencing `MailDashboard.Core`: for each `.eml` it calls
+`FolderMailSource.ToMailItem` + `OllamaReader.ReadAsync` with a chosen model and compares the result with an expected
+stage per file ("-" = dropped). Run each set at least twice: temperature 0 doesn't make borderline answers stable.
+Worth adding to the repo as `tools/MailDashboard.Eval` when the real-email folder exists.

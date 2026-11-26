@@ -21,7 +21,8 @@ namespace MailDashboard.Web.Mail;
 //                  arrives, so the first rows show up after one round trip instead of after all 200.
 //  - StoppedEarly: when Gmail says "rate limit", stop and keep what we have, so it gets saved and the next sync carries on
 //                  from there instead of failing at the same point forever. The page shows it as a note.
-public sealed class GmailMailSource(GmailService gmail, string query, int maxMessages, IReadOnlySet<string> skipIds) : IMailBatchSource
+// log: says how many emails the search matched, so "never downloaded" can be told apart from "the model said no".
+public sealed class GmailMailSource(GmailService gmail, string query, int maxMessages, IReadOnlySet<string> skipIds, Action<string>? log = null) : IMailBatchSource
 {
     // Same quota cost as one-by-one, far fewer round trips. Google advises staying well under its 100-per-batch cap.
     private const int BatchSize = 20;
@@ -39,6 +40,8 @@ public sealed class GmailMailSource(GmailService gmail, string query, int maxMes
     public async IAsyncEnumerable<IReadOnlyList<MailItem>> FetchBatchesAsync(DateTimeOffset since, [EnumeratorCancellation] CancellationToken ct)
     {
         var ids = await ListNewIdsAsync(since, ct);
+        log?.Invoke($"Gmail search: {ids.Count} new emails to read since {since.ToLocalTime():dd MMM yyyy} " +
+                    $"({skipIds.Count} handled before, max {maxMessages}). Query: {query}");
         var done = 0;
         foreach (var chunk in ids.Chunk(BatchSize))
         {

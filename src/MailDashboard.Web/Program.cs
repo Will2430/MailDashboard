@@ -53,6 +53,7 @@ builder.Services.AddSingleton<INotifier, LogNotifier>();
 
 // Background syncs for the Applications profile: one shared queue, one worker that runs for the app's whole life.
 builder.Services.AddSingleton<SyncJobs>();
+builder.Services.AddSingleton<SyncLog>();
 builder.Services.AddHostedService<SyncWorker>();
 // A model on a CPU can take tens of seconds per email, so the default 100 s timeout is too tight for a cold start.
 builder.Services.AddHttpClient("ollama", c => c.Timeout = TimeSpan.FromMinutes(3));
@@ -235,6 +236,14 @@ app.MapPost("/sync", async (HttpContext http, SyncService sync, IAntiforgery ant
         // This message can be thrown by any party along the request, in this case it could be the Graph SDK, .NET framework, or from the method. 
         return Results.Redirect($"/?error={Uri.EscapeDataString(ex.Message)}");
     }
+});
+
+// The board's "Stop sync" button. Emails already read are kept; the rest stay unread for the next Sync now.
+app.MapPost("/sync/stop", async (HttpContext http, SyncJobs jobs, IAntiforgery antiforgery, IOptions<MailOptions> options) =>
+{
+    await antiforgery.ValidateRequestAsync(http);
+    jobs.Stop(AppUser.From(http.User, options.Value).Owner);
+    return Results.Redirect("/");
 });
 
 if (mail.UseGmail)

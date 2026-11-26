@@ -72,17 +72,17 @@ so the invoice data isn't touched.
 app just calls its web address:
 ```
 docker run -d --name ollama -p 11434:11434 -v ollama:/root/.ollama ollama/ollama
-docker exec -it ollama ollama pull qwen2.5:3b
+docker exec -it ollama ollama pull qwen2.5:7b
 ```
-With an NVIDIA GPU, add `--gpus all` to `docker run`. On CPU expect roughly 10 s per email with a 3B model.
-Optional settings: `--Mail:Ollama:Model=qwen2.5:7b`, `--Mail:Ollama:MinConfidence=0.7`, `--Mail:Ollama:Url=http://localhost:11434`.
+With an NVIDIA GPU, add `--gpus all` to `docker run` (about 2 s per email with 7B on an 8 GB laptop GPU). On CPU use `qwen2.5:3b` instead (roughly 10 s per email), but it lets more job-board "apply now" emails through.
+Optional settings: `--Mail:Ollama:Model=qwen2.5:3b`, `--Mail:Ollama:MinConfidence=0.7`, `--Mail:Ollama:Url=http://localhost:11434`.
 If Ollama isn't reachable the sync stops with that error on the page; nothing unread is lost, so just sync again.
 
 **2. Folder mode first (no login):**
 1. `dotnet run --project src/MailDashboard.Web --launch-profile https -- --Mail:Profile=Applications`
-2. Open https://localhost:7181 and press **Sync now**. It reads the 11 emails in `samples/applications/`
+2. Open https://localhost:7181 and press **Sync now**. It reads the 13 emails in `samples/applications/`
    (trimmed real ones, plus 2 marked `-synthetic`). Use them to judge the model: e.g. Guidewire's "if you are not
-   selected" should be **Applied**, the LinkedIn saved-job reminder should appear nowhere, and dtcpay should end at
+   selected" should be **Applied**, the LinkedIn saved-job reminder and the two Indeed job matches should appear nowhere, and dtcpay should end at
    **Interview** with History (2).
 3. Type a posting link and notes on a row, **Save notes**, restart the app, and confirm they're still there.
 4. Emails already handled are never read again. To re-read everything (e.g. after changing the model or prompt),

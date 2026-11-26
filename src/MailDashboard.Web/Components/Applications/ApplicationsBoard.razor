@@ -5,10 +5,20 @@
 <div class="toolbar">
     <h1>Job applications</h1>
     @* Same plain form post as the invoice page: sync must run as a normal web request, see /sync in Program.cs. *@
-    <form method="post" action="sync">
-        <AntiforgeryToken />
-        <button type="submit" class="btn primary">Sync now</button>
-    </form>
+    @if (status is { Running: true })
+    {
+        <form method="post" action="sync/stop">
+            <AntiforgeryToken />
+            <button type="submit" class="btn danger">Stop sync</button>
+        </form>
+    }
+    else
+    {
+        <form method="post" action="sync">
+            <AntiforgeryToken />
+            <button type="submit" class="btn primary">Sync now</button>
+        </form>
+    }
 </div>
 
 @if (status is { } sync)
@@ -20,8 +30,12 @@
     }
     else
     {
-        <p class="notice">
-            @(sync.Running ? "Syncing… " : "Last sync: ")read @sync.Totals.EmailsRead new emails, @sync.Totals.NewDocuments changed something, @sync.Totals.AlreadySeen already handled.
+        <p class="notice @(sync.Running ? "live" : null)">
+            @(sync.Running ? "Syncing… " : sync.Stopped ? "Stopped: " : "Last sync: ")read @sync.Totals.EmailsRead new emails, @sync.Totals.NewDocuments changed something, @sync.Totals.AlreadySeen already handled.
+            @if (sync.Stopped)
+            {
+                <span>The rest stay unread; press Sync now to carry on.</span>
+            }
         </p>
     }
     @if (sync.Totals.Note is not null)
@@ -50,7 +64,7 @@ else if (Read is not null)
     @* Offer is left out while the reader never produces it (see OllamaReader); the stage itself stays so saved data still loads. *@
     @foreach (var stage in Enum.GetValues<ApplicationStage>().Where(s => s != ApplicationStage.Offer))
     {
-        <div class="tile"><span class="label">@stage</span><span class="value">@board.Applications.Count(a => a.Progress.Stage == stage)</span></div>
+        <div class="tile"><span class="label"><span class="dot @stage.ToString().ToLowerInvariant()"></span>@stage</span><span class="value">@board.Applications.Count(a => a.Progress.Stage == stage)</span></div>
     }
 </div>
 
@@ -104,9 +118,11 @@ else if (!reviewTab)
                                 <button class="link" @onclick="() => ToggleHistory(a.Id)">History (@a.History.Count)</button>
                             </td>
                             <td class="decide">
-                                <input placeholder="Posting link" value="@draft.Url" @oninput="e => draft.Url = e.Value?.ToString()" />
+                                <div class="note-row">
+                                    <input placeholder="Posting link" value="@draft.Url" @oninput="e => draft.Url = e.Value?.ToString()" />
+                                    <button class="btn" @onclick="() => SaveNotes(a, draft)">Save</button>
+                                </div>
                                 <textarea rows="2" placeholder="What was this job about?" value="@draft.Text" @oninput="e => draft.Text = e.Value?.ToString()"></textarea>
-                                <button class="btn" @onclick="() => SaveNotes(a, draft)">Save notes</button>
                             </td>
                         </tr>
                         @if (openHistory.Contains(a.Id))

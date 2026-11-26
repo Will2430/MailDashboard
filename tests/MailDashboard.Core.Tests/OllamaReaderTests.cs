@@ -20,9 +20,9 @@ public class OllamaReaderTests
         return (new OllamaReader(new HttpClient(server), new OllamaSettings()), server);
     }
 
-    private static object Answer(bool isApplication = true, string stage = "applied", string company = "Guidewire Software",
+    private static object Answer(string stage = "applied", string company = "Guidewire Software",
         string role = "Automation Infrastructure Engineer", int postingLink = 1, double confidence = 0.92, string quote = "We received your application") =>
-        new { isApplication, stage, company, role, postingLink, confidence, quote };
+        new { quote, stage, company, role, postingLink, confidence };
 
     [Fact]
     public async Task Model_answer_becomes_a_read_and_the_link_number_becomes_the_posting()
@@ -66,7 +66,17 @@ public class OllamaReaderTests
 
     [Fact]
     public async Task Not_an_application_is_ignored() =>
-        Assert.Null(await Make(Answer(isApplication: false, stage: "none")).Reader.ReadAsync(Guidewire, default));
+        Assert.Null(await Make(Answer(stage: "none")).Reader.ReadAsync(Guidewire, default));
+
+    // The real-inbox bug: a yes/no field written first said "not an application" while the stage after it said "applied".
+    [Fact]
+    public async Task The_model_writes_the_quote_before_the_stage()
+    {
+        var (reader, server) = Make(Answer());
+        await reader.ReadAsync(Guidewire, default);
+        Assert.Equal(["quote", "stage"], server.FormatFields.Take(2));
+        Assert.DoesNotContain("isApplication", server.FormatFields);
+    }
 
     [Fact]
     public async Task Unreachable_server_stops_with_a_clear_error() =>
@@ -84,11 +94,13 @@ public class OllamaReaderTests
     private sealed class FakeOllama(object? answer, HttpStatusCode status) : HttpMessageHandler
     {
         public string LastUserMessage { get; private set; } = "";
+        public List<string> FormatFields { get; } = [];
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             using var sent = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
             LastUserMessage = sent.RootElement.GetProperty("messages")[1].GetProperty("content").GetString()!;
+            FormatFields.AddRange(sent.RootElement.GetProperty("format").GetProperty("properties").EnumerateObject().Select(p => p.Name));
             if (status != HttpStatusCode.OK)
                 return new HttpResponseMessage(status);
             var reply = JsonSerializer.Serialize(new { message = new { role = "assistant", content = JsonSerializer.Serialize(answer) }, done = true });

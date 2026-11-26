@@ -179,6 +179,29 @@ public class ApplicationTrackerTests
         Assert.False(store.Book.HasSeen(mails[4].MessageId));
     }
 
+    [Fact]
+    public async Task When_stopped_midway_what_was_read_is_kept_and_the_rest_stays_unread()
+    {
+        var store = new MemoryStore();
+        var mails = Enumerable.Range(0, 5).Select(_ => Mail(1)).ToList();
+        using var stop = new CancellationTokenSource();
+        // Stands in for the Stop button being pressed while the 4th email is with the model.
+        var reader = new FakeReader(m =>
+        {
+            if (m.MessageId != mails[3].MessageId)
+                return Read(ApplicationStage.Applied, $"Co {m.MessageId}");
+            stop.Cancel();
+            throw new OperationCanceledException(stop.Token);
+        });
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            new ApplicationProfile(store, reader).RunAsync(new BatchSource([mails]), Owner, DateTimeOffset.MinValue, stop.Token));
+
+        Assert.Equal(3, store.Book.Applications.Count);
+        Assert.False(store.Book.HasSeen(mails[3].MessageId));
+        Assert.False(store.Book.HasSeen(mails[4].MessageId));
+    }
+
     private sealed class FakeReader(Func<MailItem, ApplicationRead?> read) : IApplicationReader
     {
         public int Calls { get; private set; }

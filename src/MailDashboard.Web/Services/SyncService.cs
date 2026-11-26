@@ -20,7 +20,7 @@ public sealed class GmailPermissionMissingException(Exception inner) : Exception
 /// "Mail:Ollama" for applications, then runs one sync for one user: in the background for applications, while you wait otherwise.
 /// </summary>
 public sealed class SyncService(DocumentService store, IDbContextFactory<ApplicationDbContext> applicationDb, SyncJobs jobs,
-    IHttpClientFactory httpClients, IOptions<MailOptions> options, IWebHostEnvironment env, IServiceProvider services)
+    IHttpClientFactory httpClients, IOptions<MailOptions> options, IWebHostEnvironment env, IServiceProvider services, SyncLog syncLog)
 {
     /// <summary>Returns null when the sync was handed to the background worker; the board then shows its progress live.</summary>
     public async Task<SyncResult?> RunAsync(AppUser user, CancellationToken ct = default)
@@ -60,6 +60,8 @@ public sealed class SyncService(DocumentService store, IDbContextFactory<Applica
             configuration objects). part of the Extensions.Options namespace
         */
         var o = options.Value;
+        if (o.TrackApplications)
+            syncLog.Write($"---- sync started: source {o.Source}, model {o.Ollama.Model}, look back {o.LookbackDays} days, max body {o.Ollama.MaxBodyChars} chars");
         // Built on the app-wide database factory, not a request-scoped service, because a background job outlives the request.
         var applications = new ApplicationService(applicationDb);
         IMailSource source;
@@ -80,7 +82,7 @@ public sealed class SyncService(DocumentService store, IDbContextFactory<Applica
             gmail = new GmailService(new BaseClientService.Initializer { HttpClientInitializer = credential, ApplicationName = "MailDashboard" });
             // The skip list only exists for applications; the invoice profile has its own "already seen" keys.
             var skip = o.TrackApplications ? await applications.GetSeenIdsAsync(user.Owner, ct) : [];
-            source = gmailSource = new GmailMailSource(gmail, o.GmailQuery, o.MaxMessages, skip);
+            source = gmailSource = new GmailMailSource(gmail, o.GmailQuery, o.MaxMessages, skip, syncLog.Write);
             since = DateTimeOffset.UtcNow.AddDays(-o.LookbackDays);
         }
         else
@@ -96,5 +98,5 @@ public sealed class SyncService(DocumentService store, IDbContextFactory<Applica
     }
 
     // The one place to plug in a different reader later.
-    private IApplicationReader MakeReader(MailOptions o) => new OllamaReader(httpClients.CreateClient("ollama"), o.Ollama);
+    private IApplicationReader MakeReader(MailOptions o) => new OllamaReader(httpClients.CreateClient("ollama"), o.Ollama, syncLog.Write);
 }

@@ -12,8 +12,8 @@ namespace MailDashboard.Web.Services;
 public sealed record SyncJob(string Owner, IMailSource Source, DateTimeOffset Since, Func<Action<SyncResult>, IMailProfile> MakeProfile,
     Func<string?> SourceNote, IDisposable? Owned);
 
-/// <summary>What the board shows for one person's latest background sync.</summary>
-public sealed record SyncStatus(bool Running, SyncResult Totals, string? Error);
+/// <summary>What the board shows for one person's latest background sync. Stopped = you pressed Stop, not a failure.</summary>
+public sealed record SyncStatus(bool Running, SyncResult Totals, string? Error, bool Stopped = false);
 
 /// <summary>
 /// The queue of background syncs (an in-memory Channel; nothing needs to survive a restart, because the database
@@ -23,6 +23,8 @@ public sealed class SyncJobs
 {
     private readonly Channel<SyncJob> queue = Channel.CreateUnbounded<SyncJob>();
     private readonly ConcurrentDictionary<string, SyncStatus> status = new();
+    // One stop switch per person's queued/running sync; Stop() flips it, the worker passes its token into the sync.
+    private readonly ConcurrentDictionary<string, CancellationTokenSource> stops = new();
 
     /// <summary>Raised with the owner whenever their status changes, so their open board can reload.</summary>
     public event Action<string>? Changed;
@@ -39,10 +41,33 @@ public sealed class SyncJobs
             if (status.TryGetValue(job.Owner, out var current) && current.Running)
                 return false;
             status[job.Owner] = new SyncStatus(true, new SyncResult(0, 0, 0), null);
+            stops[job.Owner] = new CancellationTokenSource();
             queue.Writer.TryWrite(job);
         }
         Changed?.Invoke(job.Owner);
         return true;
+    }
+
+    /// <summary>Asks this person's sync to stop. Works while it's still queued too: it then stops as soon as it starts.</summary>
+    public void Stop(string owner)
+    {
+        if (!stops.TryGetValue(owner, out var stop))
+            return;
+        try { stop.Cancel(); }
+        catch (ObjectDisposedException) { } // it finished in the same instant; nothing left to stop
+    }
+
+    /// <summary>The worker's half of Stop(): the token to run this person's sync with.</summary>
+    public CancellationToken StopTokenOf(string owner) => stops.TryGetValue(owner, out var s) ? s.Token : CancellationToken.None;
+
+    /// <summary>
+    /// Called when the sync has finished either way. Only removes the switch that sync ran with: a new Sync now
+    /// pressed in between already put its own switch here.
+    /// </summary>
+    public void Finished(string owner, CancellationToken ranWith)
+    {
+        if (stops.TryGetValue(owner, out var stop) && stop.Token == ranWith && stops.TryRemove(new(owner, stop)))
+            stop.Dispose();
     }
 
     public void Report(string owner, SyncStatus s)
@@ -59,12 +84,19 @@ public sealed class SyncWorker(SyncJobs jobs, ILogger<SyncWorker> log) : Backgro
     {
         await foreach (var job in jobs.Reader.ReadAllAsync(stoppingToken))
         {
+            // Either the server shutting down or this person's Stop button ends the sync.
+            var userStop = jobs.StopTokenOf(job.Owner);
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, userStop);
             try
             {
                 var profile = job.MakeProfile(partial => jobs.Report(job.Owner, new SyncStatus(true, partial, null)));
-                var result = await profile.RunAsync(job.Source, job.Owner, job.Since, stoppingToken);
+                var result = await profile.RunAsync(job.Source, job.Owner, job.Since, stop.Token);
                 var note = string.Join(" ", new[] { result.Note, job.SourceNote() }.Where(n => n is not null));
                 jobs.Report(job.Owner, new SyncStatus(false, result with { Note = note.Length == 0 ? null : note }, null));
+            }
+            catch (OperationCanceledException) when (userStop.IsCancellationRequested)
+            {
+                jobs.Report(job.Owner, new SyncStatus(false, jobs.StatusOf(job.Owner)?.Totals ?? new SyncResult(0, 0, 0), null, Stopped: true));
             }
             catch (Exception ex)
             {
@@ -76,6 +108,7 @@ public sealed class SyncWorker(SyncJobs jobs, ILogger<SyncWorker> log) : Backgro
             }
             finally
             {
+                jobs.Finished(job.Owner, userStop);
                 job.Owned?.Dispose();
             }
         }

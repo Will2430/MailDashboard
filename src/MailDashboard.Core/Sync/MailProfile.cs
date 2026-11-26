@@ -83,9 +83,10 @@ public sealed class ApplicationProfile(IApplicationStore store, IApplicationRead
         catch
         {
             await stop.CancelAsync(); // so the downloader doesn't wait forever on a full queue
-            // Keep the emails already read in this chunk (e.g. the model went away halfway); the rest stay unread for next time.
-            if (pending.Count > 0 && !ct.IsCancellationRequested)
-                await FlushAsync(owner, pending, totals, ct);
+            // Keep the emails already read in this chunk (e.g. the model went away halfway, or you pressed Stop); the rest stay unread for next time.
+            // CancellationToken.None: after a Stop, ct is already cancelled and would refuse this last save.
+            if (pending.Count > 0)
+                await FlushAsync(owner, pending, totals, CancellationToken.None);
             throw;
         }
         await downloader; // surfaces a download error, if there was one
