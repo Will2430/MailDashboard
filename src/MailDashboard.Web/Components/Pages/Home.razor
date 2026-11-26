@@ -1,0 +1,224 @@
+﻿@page "/"
+@rendermode InteractiveServer
+@inject DocumentService Docs
+@inject IOptions<MailOptions> Options
+
+<PageTitle>Mail Dashboard</PageTitle>
+
+@* The Applications profile has its own board; everything below the "else" is the invoice dashboard, unchanged. *@
+@if (Options.Value.TrackApplications)
+{
+    <ApplicationsBoard User="user" />
+}
+else
+{
+
+<div class="toolbar">
+    <h1>Documents</h1>
+    @* A plain form post, not a Blazor click handler: the sync has to run as a normal web request, see /sync in Program.cs. *@
+    <form method="post" action="sync">
+        <AntiforgeryToken />
+        <button type="submit" class="btn primary">Sync now</button>
+    </form>
+</div>
+
+@if (Error is not null)
+{
+    <p class="notice bad">Sync failed: @Error</p>
+}
+else if (Read is not null)
+{
+    <p class="notice">Last sync: read @Read emails, @Added new documents, @Seen already on the dashboard.</p>
+}
+@if (notice is not null)
+{
+    <p class="notice">@notice</p>
+}
+
+<div class="tiles">
+    <div class="tile"><span class="label">Pending</span><span class="value">@Count(DocStatus.Pending)</span></div>
+    <div class="tile"><span class="label">Approved</span><span class="value">@Count(DocStatus.Approved)</span></div>
+    <div class="tile"><span class="label">Rejected</span><span class="value">@Count(DocStatus.Rejected)</span></div>
+    <div class="tile"><span class="label">Needs OCR</span><span class="value">@all.Count(d => d.Extracted.NeedsOcr)</span></div>
+    <div class="tile wide">
+        <span class="label">Pending amount</span>
+        <span class="value small">@(PendingTotals() is { Length: > 0 } t ? t : "–")</span>
+    </div>
+</div>
+
+<nav class="tabs" role="tablist">
+    @foreach (var (type, label) in Tabs)
+    {
+        <button role="tab" class="@(tab == type ? "active" : null)" @onclick="() => tab = type">
+            @label <span class="count">@all.Count(d => d.Extracted.Type == type)</span>
+        </button>
+    }
+</nav>
+
+@if (!loaded)
+{
+    <p class="empty">Loading…</p>
+}
+else if (!Shown.Any())
+{
+    <p class="empty">Nothing here yet. Press <b>Sync now</b> to pull in emails.</p>
+}
+else
+{
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Received</th><th>Vendor</th><th>Doc no.</th><th>Ref. PO no.</th><th class="num">Amount</th>
+                    <th>Status</th><th>Source</th><th>Decision</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var d in Shown)
+                {
+                    var x = d.Extracted;
+                    <tr>
+                        <td class="nowrap">@d.Source.ReceivedAtUtc.ToLocalTime().ToString("dd MMM HH:mm")</td>
+                        <td>
+                            <div>@x.Vendor</div>
+                            <div class="muted" title="@d.Source.From">@d.Source.Subject</div>
+                        </td>
+                        <td>@(x.DocNumber ?? "–")</td>
+                        <td>@(x.RefPoNumber ?? "–")</td>
+                        <td class="num nowrap">@(x.Amount is null ? "–" : $"{x.Currency} {x.Amount:N2}")</td>
+                        <td>
+                            <span class="badge @d.Decision.Status.ToString().ToLowerInvariant()">@d.Decision.Status</span>
+                            @if (x.NeedsOcr)
+                            {
+                                <span class="badge ocr" title="The PDF has no readable text; it is probably a scan.">Needs OCR</span>
+                            }
+                        </td>
+                        <td class="nowrap">
+                            @if (d.AttachmentId is not null)
+                            {
+                                <a href="documents/@d.Id/pdf" target="_blank" rel="noopener" title="@d.Source.AttachmentName">PDF ↗</a>
+                            }
+                            else
+                            {
+                                <span class="muted">email body</span>
+                            }
+                            @if (d.Source.WebLink is not null)
+                            {
+                                <a href="@d.Source.WebLink" target="_blank" rel="noopener">Outlook ↗</a>
+                            }
+                        </td>
+                        <td class="decide">
+                            @if (d.Decision.Status == DocStatus.Pending)
+                            {
+                                <input placeholder="Comment (needed to reject)" value="@comments.GetValueOrDefault(d.Id)"
+                                       @oninput="e => comments[d.Id] = e.Value?.ToString() ?? string.Empty" />
+                                <button class="btn ok" @onclick="() => Decide(d, DecisionAction.Approve)">Approve</button>
+                                <button class="btn bad" @onclick="() => Decide(d, DecisionAction.Reject)">Reject</button>
+                            }
+                            else
+                            {
+                                <span class="muted">@d.Decision.By, @d.Decision.AtUtc?.ToLocalTime().ToString("dd MMM HH:mm")</span>
+                                <button class="btn" @onclick="() => Decide(d, DecisionAction.Reopen)">Reopen</button>
+                            }
+                            @if (d.History.Count > 0)
+                            {
+                                <button class="link" @onclick="() => ToggleHistory(d.Id)">History (@d.History.Count)</button>
+                            }
+                        </td>
+                    </tr>
+                    @if (openHistory.Contains(d.Id))
+                    {
+                        <tr class="history">
+                            <td colspan="8">
+                                <ul>
+                                    @foreach (var h in d.History)
+                                    {
+                                        <li>
+                                            <b>@h.Action</b> by @h.By, @h.AtUtc.ToLocalTime().ToString("dd MMM yyyy HH:mm")
+                                            @if (h.Comment is not null) { <span>: "@h.Comment"</span> }
+                                        </li>
+                                    }
+                                </ul>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+}
+}
+
+@code {
+    private static readonly (DocType Type, string Label)[] Tabs =
+    [
+        (DocType.Invoice, "Invoices"),
+        (DocType.PurchaseOrder, "Purchase orders"),
+        (DocType.Quotation, "Quotations"),
+        (DocType.Unknown, "Unrecognised"),
+    ];
+
+    [CascadingParameter] private Task<AuthenticationState>? AuthState { get; set; }
+
+    // Filled in by the redirect after /sync.
+    [SupplyParameterFromQuery] private int? Read { get; set; }
+    [SupplyParameterFromQuery] private int? Added { get; set; }
+    [SupplyParameterFromQuery] private int? Seen { get; set; }
+    [SupplyParameterFromQuery] private string? Error { get; set; }
+
+    private AppUser user = default!;
+    private List<TrackedDocument> all = [];
+    private bool loaded;
+    private DocType tab = DocType.Invoice;
+    private string? notice;
+    private readonly Dictionary<int, string> comments = [];
+    private readonly HashSet<int> openHistory = [];
+
+    private IEnumerable<TrackedDocument> Shown => all.Where(d => d.Extracted.Type == tab);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = AuthState is null ? null : await AuthState;
+        user = AppUser.From(state?.User ?? new(), Options.Value);
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        all = await Docs.ListAsync(user.Owner);
+        loaded = true;
+    }
+
+    private async Task Decide(TrackedDocument d, DecisionAction action)
+    {
+        var comment = comments.GetValueOrDefault(d.Id);
+        if (action == DecisionAction.Reject && string.IsNullOrWhiteSpace(comment))
+        {
+            notice = "Add a comment saying why before rejecting.";
+            return;
+        }
+
+        var ok = await Docs.DecideAsync(d.Id, user, action, comment);
+        notice = ok
+            ? $"{d.Extracted.DocNumber ?? d.Source.Subject}: {action.ToString().ToLowerInvariant()} recorded."
+            : "That action is no longer possible (someone may have changed it); the list was refreshed.";
+        if (ok)
+            comments.Remove(d.Id);
+        await Load();
+    }
+
+    private void ToggleHistory(int id)
+    {
+        if (!openHistory.Remove(id))
+            openHistory.Add(id);
+    }
+
+    private int Count(DocStatus status) => all.Count(d => d.Decision.Status == status);
+
+    // Totals are kept per currency; adding MYR to USD would be meaningless.
+    private string PendingTotals() => string.Join("  ·  ", all
+        .Where(d => d.Decision.Status == DocStatus.Pending && d.Extracted.Amount is not null)
+        .GroupBy(d => d.Extracted.Currency ?? "?")
+        .OrderBy(g => g.Key)
+        .Select(g => $"{g.Key} {g.Sum(d => d.Extracted.Amount!.Value):N2}"));
+}

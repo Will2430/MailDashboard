@@ -1,0 +1,43 @@
+﻿@inherits LayoutComponentBase
+@inject IOptions<MailOptions> Options
+
+<header class="topbar">
+    <div class="brand">Mail Dashboard</div>
+    <div class="who">
+        @if (Options.Value.UseGraph)
+        {
+            <span class="mode">Outlook inbox</span>
+            <AuthorizeView>
+                <Authorized>
+                    <span>@(context.User.GetDisplayName() ?? context.User.Identity?.Name)</span>
+                    <a href="MicrosoftIdentity/Account/SignOut">Sign out</a>
+                </Authorized>
+            </AuthorizeView>
+        }
+        else if (Options.Value.UseGmail)
+        {
+            <span class="mode">Gmail inbox</span>
+            <AuthorizeView>
+                <Authorized>
+                    <span>@(context.User.FindFirst("name")?.Value ?? context.User.Identity?.Name)</span>
+                    @* A real page load, not Blazor's in-page navigation, because /signout is a server endpoint. *@
+                    <a href="signout" data-enhance-nav="false">Sign out</a>
+                </Authorized>
+            </AuthorizeView>
+        }
+        else
+        {
+            <span class="mode">Folder demo: @(Options.Value.TrackApplications ? "samples/applications/*.eml" : "samples/*.eml")</span>
+        }
+    </div>
+</header>
+
+<main class="page">
+    @Body
+</main>
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">🗙</span>
+</div>

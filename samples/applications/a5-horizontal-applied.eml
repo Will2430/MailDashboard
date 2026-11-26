@@ -1,0 +1,14 @@
+From: noreply@horizontal.com
+Date: Wed, 18 Nov 2026 15:38:28 +0000
+Subject: We received your Horizontal Talent application!
+Message-Id: <a5-horizontal-applied@maildash.example>
+To: Demo User <demo.user@ourco.example>
+MIME-Version: 1.0
+Content-Type: text/html; charset=UTF-8
+
+<html><head><title>We received your Horizontal Talent application!</title><style>a { color: #17826d; }</style></head>
+<body><table><tr><td><a href="https://u0000000.ct.sendgrid.net/ls/click?upn=redacted-logo"><img src="logo.png" alt=""></a></td></tr>
+<tr><td><p>Thank you for applying to the position: <a href="https://u0000000.ct.sendgrid.net/ls/click?upn=redacted-role&amp;x=1">Kubernetes Engineer</a> &ndash; Job ID 8476</p>
+<p>Our team is reviewing your credentials and will let you know if your qualifications meet the criteria for this position or another role.</p>
+<p>In the meantime, <a href="https://u0000000.ct.sendgrid.net/ls/click?upn=redacted-profile">create your candidate profile</a> so you can save jobs.</p>
+<p>Best,<br>Horizontal Talent</p></td></tr></table></body></html>

@@ -1,0 +1,33 @@
+From: Fajar Printing <admin@fajarprint.example>
+Date: Wed, 04 Nov 2026 01:00:00 +0800
+Subject: Invoice (scanned copy)
+Message-Id: <09-fajar-scan@maildash.example>
+To: Demo User <demo.user@ourco.example>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="=-ojNeQJ3N9h6oSypvzF47hg=="
+
+--=-ojNeQJ3N9h6oSypvzF47hg==
+Content-Type: text/plain; charset=utf-8
+
+Sorry, our system is down, scanned copy attached.
+--=-ojNeQJ3N9h6oSypvzF47hg==
+Content-Type: application/pdf; name=scan_0012.pdf
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename=scan_0012.pdf
+
+JVBERi0xLjcKJanNxNIKMyAwIG9iago8PC9MZW5ndGggMTAyIC9MZW5ndGgxIDI0NyAvRmlsdGVy
+IFsgL0ZsYXRlRGVjb2RlIF0gPj4Kc3RyZWFtCngBMzNQMLcwUDA2M1CwUChK5XLS4gIJmVooGJug
+ChmbKRgboQoZmigYG6AImVkaKZigqjIzN1AwQVNlYqFgbIGq0cgM3RFmBibojjC1MEJ3hKmZAboj
+TI0t0B1hamiG4ggAGKAvngplbmRzdHJlYW0KZW5kb2JqCjIgMCBvYmoKPDwvVHlwZSAvUGFnZSAv
+UGFyZW50IDEgMCBSIC9Qcm9jU2V0IFsgL1BERiAvVGV4dCAvSW1hZ2VCIC9JbWFnZUMgL0ltYWdl
+SSBdIC9NZWRpYUJveCBbIDAgMCA1OTUgODQyIF0gL0NvbnRlbnRzIDMgMCBSID4+CmVuZG9iagox
+IDAgb2JqCjw8L1R5cGUgL1BhZ2VzIC9LaWRzIFsgMiAwIFIgXSAvQ291bnQgMSA+PgplbmRvYmoK
+NCAwIG9iago8PC9UeXBlIC9DYXRhbG9nIC9QYWdlcyAxIDAgUiA+PgplbmRvYmoKNSAwIG9iago8
+PC9Qcm9kdWNlciAoUGRmUGlnKSA+PgplbmRvYmoKCnhyZWYKMCA2IAowMDAwMDAwMDAwIDY1NTM1
+IGYgCjAwMDAwMDAzNDEgMDAwMDAgbiAKMDAwMDAwMDIwNSAwMDAwMCBuIAowMDAwMDAwMDE1IDAw
+MDAwIG4gCjAwMDAwMDAzOTkgMDAwMDAgbiAKMDAwMDAwMDQ0NyAwMDAwMCBuIAp0cmFpbGVyCjw8
+L1NpemUgNiAvUm9vdCA0IDAgUiAvSUQgWyA8RTFFMzBFQkRDRThENDgyOUFCODhBNTc5N0M2RTdG
+RkI+PDk3NTFFNDcwOEJBMDQzMkU4OERCQkEwQkY5QTg5M0Y1Pl0gL0luZm8gNSAwIFIgPj4Kc3Rh
+cnR4cmVmCjQ4NwolJUVPRg==
+
+--=-ojNeQJ3N9h6oSypvzF47hg==--

@@ -1,0 +1,9 @@
+bin/
+obj/
+.vs/
+*.user
+# The local database (documents, approvals, stored PDFs). Never commit it.
+src/MailDashboard.Web/App_Data/
+*.db
+*.db-wal
+*.db-shm

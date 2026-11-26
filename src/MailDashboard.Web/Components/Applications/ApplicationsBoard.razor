@@ -1,0 +1,273 @@
+@inject ApplicationService Apps
+@inject SyncJobs Jobs
+@implements IDisposable
+
+<div class="toolbar">
+    <h1>Job applications</h1>
+    @* Same plain form post as the invoice page: sync must run as a normal web request, see /sync in Program.cs. *@
+    <form method="post" action="sync">
+        <AntiforgeryToken />
+        <button type="submit" class="btn primary">Sync now</button>
+    </form>
+</div>
+
+@if (status is { } sync)
+{
+    @* A background sync (Gmail / Folder): live progress instead of the address-bar numbers below. *@
+    @if (sync.Error is not null)
+    {
+        <p class="notice bad">Sync failed: @sync.Error</p>
+    }
+    else
+    {
+        <p class="notice">
+            @(sync.Running ? "Syncing… " : "Last sync: ")read @sync.Totals.EmailsRead new emails, @sync.Totals.NewDocuments changed something, @sync.Totals.AlreadySeen already handled.
+        </p>
+    }
+    @if (sync.Totals.Note is not null)
+    {
+        <p class="notice">@sync.Totals.Note</p>
+    }
+}
+else if (Error is not null)
+{
+    <p class="notice bad">Sync failed: @Error</p>
+}
+else if (Read is not null)
+{
+    <p class="notice">Last sync: read @Read new emails, @Added changed something, @Seen already handled.</p>
+    @if (Note is not null)
+    {
+        <p class="notice">@Note</p>
+    }
+}
+@if (notice is not null)
+{
+    <p class="notice">@notice</p>
+}
+
+<div class="tiles">
+    @* Offer is left out while the reader never produces it (see OllamaReader); the stage itself stays so saved data still loads. *@
+    @foreach (var stage in Enum.GetValues<ApplicationStage>().Where(s => s != ApplicationStage.Offer))
+    {
+        <div class="tile"><span class="label">@stage</span><span class="value">@board.Applications.Count(a => a.Progress.Stage == stage)</span></div>
+    }
+</div>
+
+<nav class="tabs" role="tablist">
+    <button role="tab" class="@(reviewTab ? null : "active")" @onclick="() => reviewTab = false">
+        Applications <span class="count">@board.Applications.Count</span>
+    </button>
+    <button role="tab" class="@(reviewTab ? "active" : null)" @onclick="() => reviewTab = true">
+        Needs review <span class="count">@board.OpenReviews.Count</span>
+    </button>
+</nav>
+
+@if (!loaded)
+{
+    <p class="empty">Loading…</p>
+}
+else if (!reviewTab)
+{
+    @if (board.Applications.Count == 0)
+    {
+        <p class="empty">Nothing here yet. Press <b>Sync now</b> to pull in emails.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr><th>Last email</th><th>Company / role</th><th>Stage</th><th>Links</th><th>Your notes</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var a in board.Applications)
+                    {
+                        var draft = drafts[a.Id];
+                        var lastEmail = a.History.LastOrDefault()?.Mail;
+                        <tr>
+                            <td class="nowrap">@a.Progress.LastEmailUtc.ToLocalTime().ToString("dd MMM")</td>
+                            <td>
+                                <div>@a.Job.Company</div>
+                                <div class="muted">@(a.Job.Role ?? "role not named yet")</div>
+                            </td>
+                            <td><span class="badge @a.Progress.Stage.ToString().ToLowerInvariant()">@a.Progress.Stage</span></td>
+                            <td class="nowrap">
+                                @if (SafeUrl(a.Notes.PostingUrl) is { } posting)
+                                {
+                                    <a href="@posting" target="_blank" rel="noopener">Posting ↗</a>
+                                }
+                                @if (SafeUrl(lastEmail?.WebLink) is { } email)
+                                {
+                                    <a href="@email" target="_blank" rel="noopener">Email ↗</a>
+                                }
+                                <button class="link" @onclick="() => ToggleHistory(a.Id)">History (@a.History.Count)</button>
+                            </td>
+                            <td class="decide">
+                                <input placeholder="Posting link" value="@draft.Url" @oninput="e => draft.Url = e.Value?.ToString()" />
+                                <textarea rows="2" placeholder="What was this job about?" value="@draft.Text" @oninput="e => draft.Text = e.Value?.ToString()"></textarea>
+                                <button class="btn" @onclick="() => SaveNotes(a, draft)">Save notes</button>
+                            </td>
+                        </tr>
+                        @if (openHistory.Contains(a.Id))
+                        {
+                            <tr class="history">
+                                <td colspan="5">
+                                    <ul>
+                                        @foreach (var e in a.History)
+                                        {
+                                            <li>
+                                                @e.Mail.ReceivedAtUtc.ToLocalTime().ToString("dd MMM yyyy") ·
+                                                <b>@(e.Stage?.ToString() ?? "no stage")</b> · @e.Mail.Subject
+                                                <span class="muted">(@e.Mail.From)</span>
+                                            </li>
+                                        }
+                                    </ul>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+else
+{
+    @if (board.OpenReviews.Count == 0)
+    {
+        <p class="empty">Nothing to review.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr><th>Received</th><th>Email</th><th>Reader's guess</th><th>Why it's here</th><th>Decide</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in board.OpenReviews)
+                    {
+                        var g = r.Guess;
+                        <tr>
+                            <td class="nowrap">@r.Mail.ReceivedAtUtc.ToLocalTime().ToString("dd MMM")</td>
+                            <td>
+                                <div>@r.Mail.Subject</div>
+                                <div class="muted">@r.Mail.From</div>
+                                @if (SafeUrl(r.Mail.WebLink) is { } email)
+                                {
+                                    <a href="@email" target="_blank" rel="noopener">Email ↗</a>
+                                }
+                            </td>
+                            <td>
+                                <div>@(g.Stage?.ToString() ?? "no stage")</div>
+                                <div class="muted">@(g.Company ?? "company?") · @(g.Role ?? "role?")</div>
+                            </td>
+                            <td class="muted">@g.ReviewReason</td>
+                            <td class="decide">
+                                @if (r.Suggested is { } s)
+                                {
+                                    <button class="btn ok" @onclick="() => Resolve(r, ReviewChoice.AddToSuggested)">Add to @s.Job.Company · @(s.Job.Role ?? "no role")</button>
+                                }
+                                @if (g.Company is not null)
+                                {
+                                    <button class="btn" @onclick="() => Resolve(r, ReviewChoice.TrackAsNew)">Track as new</button>
+                                }
+                                <button class="btn bad" @onclick="() => Resolve(r, ReviewChoice.Dismiss)">Dismiss</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+@code {
+    [Parameter] public AppUser? User { get; set; }
+
+    // Filled in by the redirect after /sync, read straight from the address bar.
+    [SupplyParameterFromQuery] private int? Read { get; set; }
+    [SupplyParameterFromQuery] private int? Added { get; set; }
+    [SupplyParameterFromQuery] private int? Seen { get; set; }
+    [SupplyParameterFromQuery] private string? Error { get; set; }
+    [SupplyParameterFromQuery] private string? Note { get; set; }
+
+    private sealed class NoteDraft { public string? Url { get; set; } public string? Text { get; set; } }
+
+    private ApplicationService.Board board = new([], []);
+    private bool loaded;
+    private bool reviewTab;
+    private string? notice;
+    // What you're typing in each row's notes, kept apart from the saved values until you press Save.
+    private readonly Dictionary<int, NoteDraft> drafts = [];
+    private readonly HashSet<int> openHistory = [];
+
+    private SyncStatus? status;
+
+    // Home sets User after its own async start-up, so load once it arrives rather than in OnInitialized.
+    protected override async Task OnParametersSetAsync()
+    {
+        if (User is not null && !loaded)
+        {
+            status = Jobs.StatusOf(User.Owner);
+            Jobs.Changed += OnSyncChanged;
+            await Load();
+        }
+    }
+
+    // Called from the background worker's thread after each saved chunk; InvokeAsync hops back onto this page's own
+    // thread before touching its state, which Blazor requires.
+    private void OnSyncChanged(string owner)
+    {
+        if (owner != User?.Owner)
+            return;
+        _ = InvokeAsync(async () =>
+        {
+            status = Jobs.StatusOf(owner);
+            await Load();
+            StateHasChanged();
+        });
+    }
+
+    public void Dispose() => Jobs.Changed -= OnSyncChanged;
+
+    private async Task Load()
+    {
+        board = await Apps.ListAsync(User!.Owner);
+        foreach (var a in board.Applications)
+            if (!drafts.ContainsKey(a.Id))
+                drafts[a.Id] = new NoteDraft { Url = a.Notes.PostingUrl, Text = a.Notes.Text };
+        loaded = true;
+    }
+
+    private async Task SaveNotes(JobApplication a, NoteDraft draft)
+    {
+        if (!string.IsNullOrWhiteSpace(draft.Url) && SafeUrl(draft.Url.Trim()) is null)
+        {
+            notice = "The posting link must start with http:// or https://.";
+            return;
+        }
+        var ok = await Apps.SaveNotesAsync(a.Id, User!.Owner, draft.Url, draft.Text);
+        notice = ok ? $"Notes saved for {a.Job.Company}." : "That application no longer exists; the list was refreshed.";
+        await Load();
+    }
+
+    private async Task Resolve(ReviewItem r, ReviewChoice choice)
+    {
+        var ok = await Apps.ResolveAsync(r.Id, User!.Owner, choice);
+        notice = ok ? $"\"{r.Mail.Subject}\": done." : "That choice is no longer possible; the list was refreshed.";
+        await Load();
+    }
+
+    private void ToggleHistory(int id)
+    {
+        if (!openHistory.Remove(id))
+            openHistory.Add(id);
+    }
+
+    // Only web links are clickable: a typed "javascript:..." link would otherwise run code when clicked.
+    private static string? SafeUrl(string? url) =>
+        url is not null && (url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+            ? url : null;
+}

@@ -1,0 +1,27 @@
+From: recruitment@dtcpay.com
+Date: Mon, 23 Nov 2026 16:20:03 +0000
+Subject: Thank you for applying to dtcpay
+Message-Id: <a1-dtcpay-applied@maildash.example>
+To: Demo User <demo.user@ourco.example>
+X-GH-Messaging-Service-Client: Greenhouse
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="b1"
+
+--b1
+Content-Type: text/plain; charset=UTF-8
+
+Hi Demo,
+
+Thank you for applying for the Java Backend Developer (Payment & Wallet Systems) position at dtcpay. We've received your application and appreciate the time you took to share your experience with us.
+
+Our team will review your application and contact you if you're selected for the next stage of the hiring process.
+
+Best regards,
+dtcpay Recruitment Team
+
+** Please note: Do not reply to this email. This email is sent from an unattended mailbox.
+--b1
+Content-Type: text/html; charset=UTF-8
+
+<p>Hi Demo,</p><p>Thank you for applying for the Java Backend Developer (Payment &amp; Wallet Systems) position at dtcpay.</p>
+--b1--

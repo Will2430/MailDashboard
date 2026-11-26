@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MailDashboard.Core/MailDashboard.Core.csproj" />
+    <Project Path="src/MailDashboard.Web/MailDashboard.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MailDashboard.Core.Tests/MailDashboard.Core.Tests.csproj" />
+    <Project Path="tests/MailDashboard.Web.Tests/MailDashboard.Web.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/MailDashboard.SampleGen/MailDashboard.SampleGen.csproj" />
+  </Folder>
+</Solution>

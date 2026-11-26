@@ -1,0 +1,12 @@
+From: Kopi Supplies <sales@kopisupplies.example>
+Date: Mon, 02 Nov 2026 19:00:00 +0800
+Subject: Invoice KS-118 - pantry restock
+Message-Id: <03-kopi-body-invoice@maildash.example>
+To: Demo User <demo.user@ourco.example>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+
+Invoice No: KS-118
+Coffee beans 5kg, milk powder 2kg
+Total: RM 236.40
+Thank you!
