@@ -17,12 +17,17 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
     protected override void OnModelCreating(ModelBuilder model)
     {
         model.Entity<JobApplication>(app =>
-        {
+        {   
+
+            // This index is for optimizing query retrieval which uses the owner, which in this case because we often want to retreive the applications by owner, well still not multi-tenant tho, so kinda 
+            // redundant now.
             app.HasIndex(a => a.Owner);
             app.OwnsOne(a => a.Job);
             app.OwnsOne(a => a.Progress, p => p.Property(x => x.Stage).HasConversion<string>());
             app.OwnsOne(a => a.Notes);
+
             // Without IsRequired, a group whose columns are all empty (e.g. Notes before you type anything) loads back as null.
+            // This tells EF to instantiate Notes's column even if their values are NULL, as in we want default column values for all fields in Note, which it would otherwise just treat the fields just a single null.
             app.Navigation(a => a.Notes).IsRequired();
             app.HasMany(a => a.History).WithOne().HasForeignKey(e => e.JobApplicationId);
         });
@@ -40,9 +45,13 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
             r.OwnsOne(x => x.Guess, g =>
             {
                 g.Property(x => x.Stage).HasConversion<string>();
+
+                // this is because needsReview is not persisted data, its calculated property of the Read record. This tells EF to not include the property in database mapping.
                 g.Ignore(x => x.NeedsReview);
             });
             r.Property(x => x.Status).HasConversion<string>();
+
+            // Set FK delete behaviour when the suggestedApplication is deleted, this sets the FK to NULL
             r.HasOne(x => x.Suggested).WithMany().HasForeignKey(x => x.SuggestedApplicationId).OnDelete(DeleteBehavior.SetNull);
         });
 

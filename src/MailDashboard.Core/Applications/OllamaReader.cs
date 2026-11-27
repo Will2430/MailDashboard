@@ -171,8 +171,13 @@ public sealed partial class OllamaReader(HttpClient http, OllamaSettings setting
         };
         using var response = await http.PostAsJsonAsync(new Uri(new Uri(settings.Url), "/api/chat"), request, Json, ct);
         response.EnsureSuccessStatusCode();
+
+        // This read deseialize the HTTP response consisting of JSON text into a C# object, so that we can access the properties of said response using C# syntax, e.g. chat.Message.Content
         var chat = await response.Content.ReadFromJsonAsync<ChatResponse>(Json, ct)
             ?? throw new InvalidOperationException("Empty reply from Ollama.");
+
+        // And because the object is still of JSON fields, this deserialize the string into the Answer record, which maps the JSON properties to the var declared in the record, as the JsonSerializerDefaults
+        // denotes a standardized format that makes property matching case-sensitive and converts pascal case into camel.
         return JsonSerializer.Deserialize<Answer>(chat.Message.Content, Json)
             ?? throw new InvalidOperationException("Ollama's reply wasn't the expected JSON.");
     }

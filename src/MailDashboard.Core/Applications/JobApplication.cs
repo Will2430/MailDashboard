@@ -31,6 +31,8 @@ public sealed class JobIdentity
 
 public sealed class JobProgress
 {
+
+    // An owned entity doesnt need its own PK because its identity is tied to the owner, but its still represented by a C# object.
     public ApplicationStage Stage { get; set; }
     public DateTime FirstEmailUtc { get; set; }
     public DateTime LastEmailUtc { get; set; }
@@ -97,8 +99,12 @@ public sealed class SeenEmail
 }
 
 /// <summary>Everything one person has: their applications and their review items. The tracker changes it; a store loads and saves it.</summary>
+/* IEnumerable<T> is something that can provide a sequence of elements that you can iterate through, e.g. List, Strings, HashSet, all implement the interface which guarantees that you can enumerate their elements
+  , i.e. the rationale here is it just have to be some collection which you can iterate through the strings. Its used merely because of the flexibility as well as based on the minimum required capaiblity of the function
+  on that parameter? */
 public sealed class ApplicationBook(List<JobApplication> applications, List<ReviewItem> reviews, IEnumerable<string>? seenIds = null)
 {
+    // [..] is a collection expression with a spread element, basically creating a separate collection based on the original 'enumerable' collection. 
     private readonly HashSet<string> seen = [.. seenIds ?? []];
 
     public List<JobApplication> Applications { get; } = applications;
@@ -114,5 +120,8 @@ public sealed class ApplicationBook(List<JobApplication> applications, List<Revi
     }
 
     public bool HasSeen(string messageId) => seen.Contains(messageId)
+
+        // This was because the previous version, the only place where the emails were stored is where it ended up, an application or for review, but after introducing batching, and preventing Gmail from reading
+        // and downloading the read ones again, seen was introduced, and the latter two conditions now serves no purpose as Track() in ApplicationTracker always marks first.
         || Applications.Any(a => a.History.Any(e => e.Mail.MessageId == messageId)) || Reviews.Any(r => r.Mail.MessageId == messageId);
 }
